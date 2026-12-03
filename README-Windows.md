@@ -61,6 +61,8 @@ RJv3 保留原有 DHCP 模式和 `--dhcp-script`，不会自动为 Windows 选�
 
 ## 桌面、Windows 登录及睡眠唤醒时连接 SCNUNET
 
+如需登录和睡眠唤醒后直接认证，在已安装的启动脚本旁新建空文件 `F:\Tools\MiniEAP\SCNUNET.autoconnect`。下次打开连接窗口时会跳过 Y/N 确认，桌面快捷方式也使用同一设置。删除这个空文件即可恢复确认提示。
+
 仓库的 `windows` 目录提供五个脚本：
 
 - `Start-SCNUNET.ps1`：显示 `是否连接 SCNUNET？[Y/n]`，并在用户确认后启动 MiniEAP。

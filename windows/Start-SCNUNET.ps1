@@ -37,7 +37,9 @@ try {
         exit 0
     }
 
-    while ($true) {
+    # Per-install preference shared by the desktop, logon and resume entries.
+    $autoConnect = Test-Path -LiteralPath (Join-Path $PSScriptRoot 'SCNUNET.autoconnect') -PathType Leaf
+    while (-not $autoConnect) {
         $answer = Read-Host '是否连接 SCNUNET？[Y/n]'
         if ([string]::IsNullOrWhiteSpace($answer) -or $answer -match '^[Yy]$') {
             break
