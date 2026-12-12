@@ -16,18 +16,20 @@ Windows 版本前台运行，认证与 Keep-Alive 日志显示在 PowerShell 中
 
 ## Windows 智能网络管家
 
-用独立的中文终端面板查看 MiniEAP 认证状态、有线链路、网速和最近事件。面板与认证程序可以分别启动和退出。只读模式支持在已有连接上查看本机状态，无需重连。
+V3 可常驻 Windows 通知区域。双击托盘图标打开中文面板，查看校园网认证、双站点连通性、网关质量、流量、PopCat 代理和 Windows 网络共享状态。关闭面板后托盘继续监测，持续异常和恢复时会提醒。右键菜单可设置登录启动、关闭通知或退出管家。
 
 ```powershell
 .\windows\Build-NetworkPanel.ps1
-.\x64\Panel\NetworkPanel.exe --local
+.\x64\PanelV3\NetworkTray.exe
 ```
 
-使用 `--demo dns` 可离线模拟故障。去掉 `--local` 可启用网关、DNS 和 HTTPS 检测。按 D 查看诊断，按 Q 退出。旧客户端缺少认证事件时，面板会显示“运行中，认证状态未知”。详见[面板使用与离线测试](README-Windows.md#windows-智能网络管家)。
+请将 `NetworkTray.exe` 和 `NetworkPanel.exe` 保存在同一目录。只看本机状态可运行 `.\x64\PanelV3\NetworkPanel.exe --local --snapshot`。离线预览可运行 `.\x64\PanelV3\NetworkTray.exe --demo proxy`。这两种方式均不会主动探测网络或触发认证。
+
+日常模式会向网关、DNS 和两个 HTTPS 站点发出探测。仅在确认代理监听端口由 PopCat 持有时才额外通过代理测试。登录启动默认关闭。监测不会自动重连、重启代理或修改共享。详见[面板使用与离线测试](README-Windows.md#windows-智能网络管家)。
 
 ## 测试与发布内容
 
-此前的客户端已在 SCNUNET 环境完成实际认证、持续在线和窗口交接验收。本次新增的认证状态传递已通过模拟报文和跨进程测试，HTTPS 探测已单独联网验证。新版客户端尚未进行校园网重认证验收。离线测试及适用范围见 [Windows 验证说明](README-Windows.md#验证)，移植记录见 [WINDOWS-CHANGES.md](WINDOWS-CHANGES.md)，崩溃定位记录见 [诊断文档](docs/SCNUNET-launcher-diagnosis.md)。
+V3 已通过离线探测、告警判定、跨进程状态传递、窗口复用和退出测试。只读快照已从正在运行的客户端读取到校园网认证成功事件。真实断网后的系统提醒和睡眠恢复仍需单独验证。测试范围见 [Windows 验证说明](README-Windows.md#验证)，移植记录见 [WINDOWS-CHANGES.md](WINDOWS-CHANGES.md)，崩溃定位记录见 [诊断文档](docs/SCNUNET-launcher-diagnosis.md)。
 
 公开仓库从当前验证版本的源码快照开始，不包含本机认证配置、运行日志、构建输出或原本地开发历史。本地稳定标签 `scnunet-working-v1` 保留在原仓库，不随公开快照上传。算法回归所需的 `port-validation/before-windows-port.zip` 仅包含 25 个算法源文件及头文件，不含配置；测试不依赖旧的本地标签。
 

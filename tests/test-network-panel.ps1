@@ -5,7 +5,7 @@ $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root '.local-validation\panel-test' }
 $dir = (New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName
 
-& (Join-Path $root 'windows\Build-NetworkPanel.ps1') -OutputDirectory $dir
+& (Join-Path $root 'windows\Build-NetworkPanel.ps1') -OutputDirectory $dir -IncludeTests
 $packets = Join-Path $dir 'packets'
 $driver = Join-Path $dir 'panel-console-driver.exe'
 if (-not $ReusePacketFixture) {
@@ -13,20 +13,18 @@ if (-not $ReusePacketFixture) {
     & cl.exe /nologo /TC /utf-8 /W4 /O2 /GS /MD "/Fo$dir\panel-driver.obj" "/Fe$driver" "$PSScriptRoot\launcher_console_driver.c" /link User32.lib
     if ($LASTEXITCODE) { throw 'Could not build panel console driver.' }
 }
-$compiler = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $test = Join-Path $dir 'panel-tests.exe'
-$sources = 'Session.cs','Network.cs','Panel.cs','Program.cs' | ForEach-Object { Join-Path $root "windows\NetworkPanel\$_" }
-& $compiler /nologo /platform:x64 /codepage:65001 /r:Microsoft.CSharp.dll /main:PanelTests "/out:$test" @sources "$PSScriptRoot\panel_smoke.cs"
-if ($LASTEXITCODE) { throw 'Could not compile panel tests.' }
 & $test (Join-Path $packets 'packet-smoke.exe')
 if ($LASTEXITCODE) { throw 'Panel integration failed.' }
+& $test --tray-tests
+if ($LASTEXITCODE) { throw 'Tray integration failed.' }
 
 $panel = Join-Path $dir 'NetworkPanel.exe'
-foreach ($case in 'ok','offline','auth','failed','unknown','dns','web','403','ping','wake') {
+foreach ($case in 'ok','offline','auth','failed','unknown','dns','web','403','ping','wake','proxy','shared','loss') {
     $frame = & $panel --demo $case --snapshot
     if ($LASTEXITCODE -or $frame.Count -lt 8 -or ($frame -join '').Contains('[C]')) { throw "Invalid demo frame: $case" }
 }
-Write-Host 'PASS: all ten demo snapshots, no production task, adapter or network used.'
+Write-Host 'PASS: all thirteen demo snapshots, no production task, adapter or network used.'
 foreach ($quit in 'Q','Ctrl+C') {
     & $driver --panel $panel $quit
     if ($LASTEXITCODE) { throw "Panel console failed: $quit" }

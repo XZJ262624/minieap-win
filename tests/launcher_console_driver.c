@@ -76,9 +76,10 @@ int wmain(int argc, wchar_t** argv) {
         return 0;
     }
     if (argc != 4) return 2;
-    int panel = !wcscmp(argv[1], L"--panel");
-    if (panel) swprintf_s(command, 8192, L"\"%ls\" --demo dns", argv[2]);
-    else wcscpy_s(command, 8192, argv[1]);
+    int viewer = !wcscmp(argv[1], L"--tray-panel");
+    int panel = viewer || !wcscmp(argv[1], L"--panel");
+    if (panel && !viewer) swprintf_s(command, 8192, L"\"%ls\" --demo dns", argv[2]);
+    else wcscpy_s(command, 8192, viewer ? argv[2] : argv[1]);
     job = CreateJobObjectW(NULL, NULL);
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     if (!job || !SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) goto done;
@@ -103,11 +104,21 @@ int wmain(int argc, wchar_t** argv) {
     input = CreateFileW(L"CONIN$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
     if (panel) {
         failure = "demo Chinese screen";
+        if (viewer && !panel_contains(L"[托盘]")) goto done;
         if (!panel_contains(L"域名解析超时")) goto done;
         key(input, L'r');
         key(input, L'd');
         failure = "panel diagnostic";
         if (!panel_contains(L"www.microsoft.com")) goto done;
+        key(input, L'v');
+        failure = "proxy view";
+        if (!panel_contains(L"代理诊断")) goto done;
+        key(input, L'l');
+        failure = "sharing view";
+        if (!panel_contains(L"Windows ICS")) goto done;
+        key(input, L'l');
+        failure = "return home";
+        if (!panel_contains(L"网关抖动")) goto done;
         key(input, L'c');
         failure = "read-only guard";
         if (!panel_contains(L"只读模式")) goto done;
@@ -153,7 +164,7 @@ done:
     if (pi.hProcess) CloseHandle(pi.hProcess);
     if (job) CloseHandle(job); /* Only descendants created by THIS test. */
     if (result) fprintf(stderr, "FAIL: %s (Windows error %lu)\n", failure, failure_code);
-    else if (panel) printf("PASS: hidden demo console, Chinese, R/D/C, %ls exit=%lu\n", argv[3], code);
+    else if (panel) printf("PASS: hidden demo console, Chinese, R/D/V/L/C, %ls exit=%lu\n", argv[3], code);
     else printf("PASS: interactive %ls, inherited console, UTF-8, Keep-Alive, Ctrl+C; PowerShell exit=%lu\n", argv[3], code);
     return result;
 }
