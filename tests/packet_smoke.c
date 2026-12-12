@@ -168,7 +168,16 @@ static void cleanup(void) {
     close_log();
 }
 
-int main(void) {
+/* Only the panel integration test pauses here. Its parent observes the real
+ * Windows mapping while this process is alive, never a copied log. */
+static void wait_for_panel(void) {
+    puts("PANEL_READY");
+    fflush(stdout);
+    CHECK(getchar() == '\n');
+}
+
+int main(int count, char** args) {
+    const int panel = count == 2 && strcmp(args[1], "--panel") == 0;
     char* argv[] = {"packet-smoke", "--username", "student", "--password", "password",
         "--nic", "offline-test", "--module", "rjv3", "--service=overridden", "--service", "students",
         "--fake-serial", "OFFLINE", "--dhcp-type", "0", "--stage-timeout", "1",
@@ -200,12 +209,14 @@ int main(void) {
     conf_parser_free();
     CHECK(!IS_FAIL(packet_plugin_validate_params()));
     CHECK(!IS_FAIL(sched_alarm_init()) && !IS_FAIL(eap_state_machine_init()));
+    if (panel) win32_auth_status_open("\\Device\\NPF_{00000000-0000-0000-0000-000000000001}");
 
     make_request(request, 23, 7, IDENTITY);
     feed(request, 17); CHECK(send_count == 0);
     feed(request, 22); CHECK(send_count == 0);
     feed(request, 23); CHECK(send_count == 1);
     check_response(7, IDENTITY, 5 + 7);
+    if (panel) wait_for_panel();
     CHECK(memcmp(sent_bytes + 23, "student", 7) == 0);
     puts("PASS: Identity response, Ethernet/EAP lengths, service students and option rescans");
 
@@ -266,6 +277,20 @@ int main(void) {
         CHECK(sent_bytes[34 + i] == (unsigned char)~reverse_byte((unsigned char)((uint32_t)echo_number >> (24 - i * 8))));
     }
     puts("PASS: RJv3 success trailer, echo key and heartbeat encoding; watchdog cancelled");
+    if (panel) {
+        wait_for_panel();
+        get_program_config()->restart_on_logoff = 1;
+        get_program_config()->max_failures = 3;
+        success[18] = EAP_FAILURE;
+        feed(success, sizeof(success));
+        wait_for_panel();
+        feed(request, sizeof(request));
+        feed(success, sizeof(success));
+        wait_for_panel();
+        win32_auth_status_defer_success();
+        win32_auth_status_publish(AUTH_ACCEPTED);
+        wait_for_panel();
+    }
     puts("PASS: no Npcap library, socket, adapter enumeration or network transmission used");
     return 0;
 }

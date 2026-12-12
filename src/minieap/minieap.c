@@ -252,6 +252,9 @@ int main(int argc, char* argv[]) {
 
     if (IS_FAIL(pid_lock_save_pid())) return FAILURE;
 
+#ifdef _WIN32
+    win32_auth_status_open(get_program_config()->ifname);
+#endif
     switch_to_state(EAP_STATE_PREPARING, NULL);
 
     return 0;

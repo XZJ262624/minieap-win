@@ -32,6 +32,18 @@ static int screen_contains(HANDLE output, const wchar_t* text) {
     buffer[count] = 0;
     return wcsstr(buffer, text) != NULL;
 }
+static int panel_contains(const wchar_t* text) {
+    /* The panel switches to the alternate screen after startup. */
+    for (int i = 0; i < 100; i++) {
+        HANDLE out = CreateFileW(L"CONOUT$", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                 NULL, OPEN_EXISTING, 0, NULL);
+        int found = out != INVALID_HANDLE_VALUE && screen_contains(out, text);
+        if (out != INVALID_HANDLE_VALUE) CloseHandle(out);
+        if (found) return 1;
+        Sleep(50);
+    }
+    return 0;
+}
 int wmain(int argc, wchar_t** argv) {
     STARTUPINFOW si = {sizeof(si)};
     PROCESS_INFORMATION pi = {0};
@@ -64,7 +76,9 @@ int wmain(int argc, wchar_t** argv) {
         return 0;
     }
     if (argc != 4) return 2;
-    wcscpy_s(command, 8192, argv[1]);
+    int panel = !wcscmp(argv[1], L"--panel");
+    if (panel) swprintf_s(command, 8192, L"\"%ls\" --demo dns", argv[2]);
+    else wcscpy_s(command, 8192, argv[1]);
     job = CreateJobObjectW(NULL, NULL);
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     if (!job || !SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) goto done;
@@ -87,6 +101,24 @@ int wmain(int argc, wchar_t** argv) {
     for (index = 0; index < count && index < 16; ++index) if (ids[index] == pi.dwProcessId) found_child = 1;
     if (!found_child || !SetConsoleCtrlHandler(NULL, TRUE)) goto done;
     input = CreateFileW(L"CONIN$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (panel) {
+        failure = "demo Chinese screen";
+        if (!panel_contains(L"域名解析超时")) goto done;
+        key(input, L'r');
+        key(input, L'd');
+        failure = "panel diagnostic";
+        if (!panel_contains(L"www.microsoft.com")) goto done;
+        key(input, L'c');
+        failure = "read-only guard";
+        if (!panel_contains(L"只读模式")) goto done;
+        failure = "panel exit";
+        if (!wcscmp(argv[3], L"Q")) key(input, L'q');
+        else if (!GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)) goto done;
+        if (WaitForSingleObject(pi.hProcess, 5000) != WAIT_OBJECT_0 ||
+            !GetExitCodeProcess(pi.hProcess, &code) || code != 0) goto done;
+        result = 0;
+        goto done;
+    }
     output = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
     failure = "confirmation prompt";
     for (attempts = 0; attempts < 200 && !screen_contains(output, L"[Y/n]"); ++attempts) Sleep(50);
@@ -121,6 +153,7 @@ done:
     if (pi.hProcess) CloseHandle(pi.hProcess);
     if (job) CloseHandle(job); /* Only descendants created by THIS test. */
     if (result) fprintf(stderr, "FAIL: %s (Windows error %lu)\n", failure, failure_code);
+    else if (panel) printf("PASS: hidden demo console, Chinese, R/D/C, %ls exit=%lu\n", argv[3], code);
     else printf("PASS: interactive %ls, inherited console, UTF-8, Keep-Alive, Ctrl+C; PowerShell exit=%lu\n", argv[3], code);
     return result;
 }

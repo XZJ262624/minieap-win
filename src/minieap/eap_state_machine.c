@@ -184,6 +184,9 @@ static RESULT state_mach_send_eapol_simple(EAPOL_TYPE eapol_type) {
 static RESULT state_mach_process_success(ETH_EAP_FRAME* frame) {
     PROG_CONFIG* _cfg = get_program_config();
     if (PRIV->auth_round == _cfg->auth_round) {
+#ifdef _WIN32
+        win32_auth_status_publish(AUTH_ACCEPTED);
+#endif
         PR_INFO("认证成功");
         eap_state_machine_reset(); // Prepare for further use (e.g. re-auth after offline)
         return SUCCESS;
@@ -369,6 +372,13 @@ static RESULT trans_to_failure(ETH_EAP_FRAME* frame) {
  */
 RESULT switch_to_state(EAP_STATE state, ETH_EAP_FRAME* frame) {
     int i;
+
+#ifdef _WIN32
+    if (state == EAP_STATE_START_SENT || state == EAP_STATE_IDENTITY_SENT || state == EAP_STATE_CHALLENGE_SENT)
+        win32_auth_status_publish(AUTH_CONNECTING);
+    else if (state == EAP_STATE_FAILURE)
+        win32_auth_status_publish(PRIV->state == EAP_STATE_SUCCESS ? AUTH_LOST : AUTH_REJECTED);
+#endif
 
     if (PRIV->state == state) {
         PROG_CONFIG* _cfg = get_program_config();

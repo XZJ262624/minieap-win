@@ -18,6 +18,58 @@
 
 工程使用 C11、UTF-8 源码、ANSI `getopt_long` 和 x64 Npcap 库。Npcap DLL 延迟加载，启动网络功能时优先从 Windows 系统目录的 `Npcap` 子目录加载，兼容系统目录中的安装方式。无需将 SDK 或 DLL 路径写进全局 PATH。
 
+## Windows 智能网络管家
+
+面板是独立的 x64 终端程序，可以和已经在线的 MiniEAP 一起使用。先在仓库根目录打开 PowerShell。只看本机状态时使用 `--local`，该模式不会发出 Ping、DNS 或 HTTPS 请求，也不能调用连接任务。
+
+```powershell
+.\windows\Build-NetworkPanel.ps1
+.\x64\Panel\NetworkPanel.exe --local
+```
+
+构建脚本使用本机 .NET Framework 的 64 位 C# 编译器，目标框架为 .NET Framework 4.8，HTTPS 采用 Windows 的协议设置。不需要下载 NuGet 包。已有面板 EXE 时只需第二行。其他常用命令如下。
+
+```powershell
+.\x64\Panel\NetworkPanel.exe --demo dns
+.\x64\Panel\NetworkPanel.exe --local --snapshot --details
+.\x64\Panel\NetworkPanel.exe
+```
+
+第一行模拟 DNS 超时。把 `dns` 换成 `ok`、`offline`、`auth`、`failed`、`unknown`、`web`、`403`、`ping`、`wake` 可以分别查看其他情形。第二行打印一次本机诊断后退出。第三行打开日常面板，启动时只检测网络，不会发起认证。
+
+| 按键 | 日常面板中的作用 |
+| --- | --- |
+| R | 请求刷新本机状态、连接入口和网络检测。正在执行的同类请求不会重复排队。 |
+| D | 展开或收起诊断依据、网关、系统选路说明和连接入口状态。 |
+| C | 看清提示后另按 Y 才调用普通登录任务。Enter 或 N 取消。模拟和本机只读模式禁用此操作。 |
+| Q 或 Ctrl+C | 退出面板。关闭面板窗口也不会终止独立的认证窗口。 |
+
+普通入口只调用已安装的 `MiniEAP SCNUNET Startup`，由 `Open-SCNUNET.ps1` 优先激活已有窗口。面板不调用 `-Resume`，不创建或改写任务。如果实际安装的启动脚本旁有 `SCNUNET.autoconnect`，打开新窗口可能直接认证。入口无法核验时请检查原桌面快捷方式。
+
+**如何理解首屏**
+
+- 面板每秒更新本机数据。新版 MiniEAP 通过 Windows 会话内共享内存发布最新事件、事件时间和网卡 GUID。面板按进程 ID 和创建时间核对来源。只有本次认证明确成功才显示“已认证”。睡眠恢复、面板观察到断链或对应网卡消失后，旧事件显示“待复查”，直到有新事件。
+- 已在运行的旧版客户端没有上述接口，显示“运行中，认证状态未知”属于预期。无需为使用面板中断当前连接。以后在可以重连时再单独安排客户端升级。面板不读取认证配置、不复制认证日志，最近三条变化只保存在面板内存中。
+- 网卡优先按事件中的 GUID 选择。旧版客户端只在唯一匹配 I226-V 时显示候选网卡。网速由该接口的收发字节数计算，包含局域网流量。窄窗口隐藏网速并切换为单列。
+- 日常模式约每 15 秒并行检查一次网卡的 IPv4 网关、系统 DNS 和 `https://www.microsoft.com/` 的 HTTPS HEAD 响应。网关 Ping 等待 1.2 秒，其他检测约 4.5 秒超时。单次超时不会重连。系统解析可能命中缓存，HTTPS 不使用显式 HTTP 代理且不跟随重定向，2xx/3xx 表示站点有响应。实际出口由系统路由和 VPN 决定，“系统网络可用”不能证明校园网已认证。
+
+**网关和 DNS 正常，但外网检测异常时**
+
+按 D 查看 HTTPS 状态码和耗时。面板使用自己的 `MiniEAP-NetworkPanel/1.0` 标识请求站点。收到 HTTP 403、429 或 5xx 表示站点或中间服务已响应，可以用另一个网站复查，无需仅因此重连校园网。连接失败、解析失败、超时、证书验证失败和 TLS 握手失败分别显示。可运行 `.\x64\Panel\NetworkPanel.exe --demo 403 --details` 离线查看示例。
+
+**离线复测**
+
+完整测试需要 PowerShell 7 和 Visual Studio 2022 的 C++ 桌面开发组件。
+
+```powershell
+pwsh -NoProfile -File .\tests\test-network-panel.ps1
+pwsh -NoProfile -File .\tests\test-platform.ps1 -OutputDirectory .\.local-validation\platform
+pwsh -NoProfile -File .\tests\test-window-manager.ps1
+pwsh -NoProfile -File .\tests\test-startup-integration.ps1
+```
+
+首条命令使用假网卡和内存报文验证原生状态机到面板的跨进程传递，用独立的隐藏模拟控制台验证中文、按键和退出，并在临时目录验证自动连接标记。窗口测试包含启动器回归。启动集成测试只构造任务定义和临时快捷方式。测试无需断开现网，也不需要校园网凭据。
+
 ## 选择 Intel I226-V
 
 ```powershell
@@ -63,7 +115,7 @@ RJv3 保留原有 DHCP 模式和 `--dhcp-script`，不会自动为 Windows 选�
 
 如需登录和睡眠唤醒后直接认证，在已安装的启动脚本旁新建空文件 `F:\Tools\MiniEAP\SCNUNET.autoconnect`。下次打开连接窗口时会跳过 Y/N 确认，桌面快捷方式也使用同一设置。删除这个空文件即可恢复确认提示。
 
-仓库的 `windows` 目录提供五个脚本：
+`windows` 目录中与连接入口有关的五个脚本如下。
 
 - `Start-SCNUNET.ps1`：显示 `是否连接 SCNUNET？[Y/n]`，并在用户确认后启动 MiniEAP。
 - `Open-SCNUNET.ps1`：管理窗口；正常打开时复用已有窗口，睡眠恢复时正常结束旧会话后打开一个新确认窗口。
@@ -83,7 +135,7 @@ F:\Tools\MiniEAP\minieap-i226v.pid
 
 ```powershell
 Copy-Item .\x64\Release\minieap-win.exe F:\Tools\MiniEAP\
-Copy-Item .\windows\*.ps1 F:\Tools\MiniEAP\
+Copy-Item .\windows\Start-SCNUNET.ps1, .\windows\Open-SCNUNET.ps1, .\windows\Install-SCNUNETStartupTask.ps1, .\windows\Install-SCNUNETDesktopShortcut.ps1, .\windows\Uninstall-SCNUNETStartupTask.ps1 F:\Tools\MiniEAP\
 # 单独准备 F:\Tools\MiniEAP\minieap.conf，不要在命令行或脚本中写入凭据。
 # 配置中设置 pid-file=F:\Tools\MiniEAP\minieap-i226v.pid
 ```
@@ -102,7 +154,7 @@ Copy-Item .\windows\*.ps1 F:\Tools\MiniEAP\
 & 'F:\Tools\MiniEAP\Start-SCNUNET.ps1'
 ```
 
-确认手动启动稳定后，在管理员 PowerShell 中执行以下命令。2026-11-01 的窗口交接修复需要先复制完整的 `windows\*.ps1`，再更新一次任务定义；更新任务不会停止当前认证。无需替换已稳定运行的 EXE。
+确认手动启动稳定后，在管理员 PowerShell 中执行以下命令。2026-11-01 的窗口交接修复需要先复制上面列出的五个入口脚本，再更新一次任务定义。更新任务不会停止当前认证，无需替换已稳定运行的 EXE。
 
 ```powershell
 & 'F:\Tools\MiniEAP\Install-SCNUNETStartupTask.ps1'

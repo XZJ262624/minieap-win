@@ -239,6 +239,10 @@ static RESULT rjv3_process_success(struct _packet_plugin* this, ETH_EAP_FRAME* f
 
             /* Try right after the script ends */
             rjv3_start_secondary_auth(this);
+#ifdef _WIN32
+            /* This success is intermediate even when --auth-round is one. */
+            win32_auth_status_defer_success();
+#endif
 
             /* Do not try to parse the server messages in this packet.
              * It's meaningless and spamming.

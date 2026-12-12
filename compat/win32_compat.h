@@ -21,4 +21,9 @@ int win32_load_npcap(void);
 void win32_platform_cleanup(void);
 int win32_stop_requested(void);
 
+enum win32_auth_event { AUTH_CONNECTING = 1, AUTH_ACCEPTED, AUTH_REJECTED, AUTH_LOST, AUTH_UNCONFIRMED };
+void win32_auth_status_open(const char* device);
+void win32_auth_status_publish(enum win32_auth_event event);
+void win32_auth_status_defer_success(void);
+
 #endif
