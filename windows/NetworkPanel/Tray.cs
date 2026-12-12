@@ -73,6 +73,10 @@ namespace MiniEapPanel
         readonly ToolStripMenuItem status = new ToolStripMenuItem { Enabled = false };
         readonly ToolStripMenuItem notify = new ToolStripMenuItem("异常与恢复通知");
         readonly ToolStripMenuItem startup = new ToolStripMenuItem("登录时启动网络管家");
+        readonly ToolStripMenuItem campus = new ToolStripMenuItem("异常退出后恢复校园网");
+        readonly ToolStripMenuItem proxy = new ToolStripMenuItem("异常退出后启动 PopCat");
+        readonly ToolStripMenuItem pause = new ToolStripMenuItem("暂停恢复至手动恢复或退出管家");
+        readonly Recovery recovery;
         readonly NotifyIcon icon = new NotifyIcon();
         readonly Timer timer = new Timer { Interval = 200 };
         readonly int pid;
@@ -120,6 +124,7 @@ namespace MiniEapPanel
             preferences = mode == Mode.Live && save;
             using (var self = Process.GetCurrentProcess()) pid = self.Id;
             feed = new Feed(mode, scenario, save);
+            if (preferences) recovery = new Recovery(feed.JournalStore);
             history = new Panel(mode);
             for (int i = 0; i < icons.Length; ++i) icons[i] = MakeIcon((Light)i);
 
@@ -130,9 +135,32 @@ namespace MiniEapPanel
             menu.Items.Add(mode == Mode.Live ? "校园网诊断（按 C 连接）" : "校园网诊断", null, delegate { Open(Page.Diagnostics); });
             menu.Items.Add("PopCat 代理", null, delegate { Open(Page.Proxy); });
             menu.Items.Add("网络共享", null, delegate { Open(Page.Sharing); });
+            menu.Items.Add("流量与质量统计", null, delegate { Open(Page.Statistics); });
+            menu.Items.Add("历史事件与导出", null, delegate { Open(Page.History); });
+            menu.Items.Add("局域网设备", null, delegate { Open(Page.Devices); });
             menu.Items.Add(new ToolStripSeparator());
+            settings.DropDownItems.Add("设置与恢复状态", null, delegate { Open(Page.Settings); });
             settings.DropDownItems.Add(notify);
             settings.DropDownItems.Add(startup);
+            settings.DropDownItems.Add(new ToolStripSeparator());
+            settings.DropDownItems.Add(campus);
+            settings.DropDownItems.Add(proxy);
+            settings.DropDownItems.Add(pause);
+            campus.Enabled = proxy.Enabled = pause.Enabled = preferences;
+            if (preferences)
+            {
+                campus.Checked = TraySettings.RecoveryEnabled(false);
+                proxy.Checked = TraySettings.RecoveryEnabled(true);
+                recovery.Configure(campus.Checked, proxy.Checked);
+                campus.Click += delegate { ToggleRecovery(campus); };
+                proxy.Click += delegate { ToggleRecovery(proxy); };
+                pause.Click += delegate {
+                    pause.Checked = !pause.Checked;
+                    recovery.Configure(!pause.Checked && campus.Checked, !pause.Checked && proxy.Checked);
+                    if (pause.Checked) feed.JournalStore.Note(DateTime.Now, EventCode.Paused);
+                    feed.Refresh();
+                };
+            }
             notify.Checked = mode == Mode.Live && TraySettings.Notifications();
             notify.Enabled = mode == Mode.Live;
             startup.Enabled = preferences;
@@ -164,6 +192,29 @@ namespace MiniEapPanel
             timer.Tick += delegate { Tick(); };
             timer.Start();
             Tick();
+        }
+
+        void ToggleRecovery(ToolStripMenuItem item)
+        {
+            bool isProxy = item == proxy;
+            if (!isProxy && !item.Checked)
+            {
+                string ready = Connection.TaskAction(false, preflight: true);
+                if (ready != Connection.Automatic)
+                {
+                    Warning(ready + "。本次未开启校园网恢复。请核实登录任务目录中的 Start-SCNUNET.ps1 和自动连接标记。");
+                    return;
+                }
+            }
+            if (!item.Checked && MessageBox.Show(isProxy ?
+                "已确认 PopCat 崩溃且校园网恢复后，允许调用已有 PopCat 任务吗？不会停止运行中的代理。" :
+                "仅在已认证进程异常退出后调用已有自动认证任务。请先确认已使用配套启动脚本。启用此功能吗？",
+                "启用自动恢复", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2)
+                != DialogResult.Yes) return;
+            if (!TraySettings.SetRecovery(isProxy, !item.Checked)) { Warning("设置未保存，请检查当前用户权限。"); return; }
+            item.Checked = !item.Checked;
+            recovery.Configure(!pause.Checked && campus.Checked, !pause.Checked && proxy.Checked);
+            feed.Refresh();
         }
 
         void UpdateStartup()
@@ -232,6 +283,9 @@ namespace MiniEapPanel
             Sample sample = feed.Poll();
             if (sample != null)
             {
+                sample.Notifications = notify.Checked;
+                if (recovery != null) recovery.Observe(sample);
+                if (pause.Checked) sample.RecoveryText = "已暂停，托盘设置中可恢复";
                 history.Update(sample);
                 frame.Data = sample;
                 frame.Events = history.Recent;
@@ -239,6 +293,8 @@ namespace MiniEapPanel
                 if (notify.Checked)
                 {
                     Notice notice = alerts.Observe(sample);
+                    if (sample.RecoveryNotice != null) notice = new Notice(sample.RecoveryNotice, false, Page.Settings);
+                    if (notice == null && sample.DeviceNotice != null) notice = new Notice(sample.DeviceNotice, false, Page.Devices);
                     if (notice != null)
                     {
                         notificationPage = notice.Page;
@@ -266,6 +322,7 @@ namespace MiniEapPanel
                 foreach (var image in icons) image.Dispose();
                 if (viewer != null) viewer.Dispose();
                 link.Dispose();
+                if (recovery != null) recovery.Dispose();
                 feed.Dispose();
             }
             base.Dispose(disposing);

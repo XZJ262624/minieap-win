@@ -18,15 +18,16 @@ namespace MiniEapPanel
         public long Stamp;
         public Guid Adapter;
         public int Pid;
+        internal long Created;
 
         [DllImport("kernel32.dll")]
         internal static extern long GetTickCount64();
 
         [DllImport("kernel32.dll")]
-        static extern SafeProcessHandle OpenProcess(uint access, bool inherit, int pid);
+        internal static extern SafeProcessHandle OpenProcess(uint access, bool inherit, int pid);
 
         [DllImport("kernel32.dll")]
-        static extern bool GetProcessTimes(SafeProcessHandle handle, out long created, out long exited,
+        internal static extern bool GetProcessTimes(SafeProcessHandle handle, out long created, out long exited,
             out long kernel, out long user);
 
         [DllImport("powrprof.dll")]
@@ -81,6 +82,7 @@ namespace MiniEapPanel
                             return new Session { State = Auth.Off };
                         Guid.TryParseExact(Encoding.ASCII.GetString(id), "B", out result.Adapter);
                         result.State = (Auth)code;
+                        result.Created = created;
                         result.Stamp = stamp;
                     }
                 }
@@ -100,6 +102,7 @@ namespace MiniEapPanel
     static class Connection
     {
         public const string Automatic = "已开启自动认证";
+        internal const string Legacy = "启动器不支持异常交接，请更新脚本";
         const string Description = "Interactive SCNUNET launcher managed by Install-SCNUNETStartupTask.ps1.";
         const string ActionPattern = @"^-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""([^""]+\\Open-SCNUNET\.ps1)"" -LauncherPath ""([^""]+\\Start-SCNUNET\.ps1)""$";
 
@@ -112,8 +115,22 @@ namespace MiniEapPanel
                 StringComparison.OrdinalIgnoreCase) ? folder : null;
         }
 
-        // Always require a separate Y, even if the marker changed since the last check.
-        public static string TaskAction(bool run)
+        // Interactive requests require a separate Y. Recovery additionally revalidates
+        // the auto-connect marker and the monitored process/session just before Run.
+        internal static bool SupportsHandoff(string folder)
+        {
+            try
+            {
+                if (String.IsNullOrEmpty(folder) || !Regex.IsMatch(folder, @"^[A-Za-z]:\\")) return false;
+                var file = new FileInfo(Path.Combine(folder, "Start-SCNUNET.ps1"));
+                return file.Exists && file.Length <= 131072 &&
+                    File.ReadLines(file.FullName, Encoding.UTF8).Any(line =>
+                        line.Contains(@"Local\MiniEAP.Recovery33.$sid.$PID.$born"));
+            }
+            catch (Exception) { return false; }
+        }
+
+        public static string TaskAction(bool run, Func<bool> recovery = null, bool preflight = false)
         {
             try
             {
@@ -128,8 +145,12 @@ namespace MiniEapPanel
                 string folder = LauncherFolder((string)action.Arguments);
                 if (folder == null || !String.Equals(shell, (string)action.Path, StringComparison.OrdinalIgnoreCase))
                     return "入口不匹配，请检查登录任务";
+                if ((preflight || recovery != null) && !SupportsHandoff(folder)) return Legacy;
                 if (!run)
                     return File.Exists(Path.Combine(folder, "SCNUNET.autoconnect")) ? Automatic : "未检测到自动连接标记";
+                if (recovery != null && (task.State != 3 || !definition.Settings.AllowDemandStart ||
+                    !File.Exists(Path.Combine(folder, "SCNUNET.autoconnect")) || !recovery()))
+                    return "自动认证条件已改变，取消恢复";
                 task.Run(null);
                 return "已请求打开或激活连接窗口";
             }

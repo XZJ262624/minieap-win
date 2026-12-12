@@ -16,20 +16,22 @@ Windows 版本前台运行，认证与 Keep-Alive 日志显示在 PowerShell 中
 
 ## Windows 智能网络管家
 
-V3 可常驻 Windows 通知区域。双击托盘图标打开中文面板，查看校园网认证、双站点连通性、网关质量、流量、PopCat 代理和 Windows 网络共享状态。关闭面板后托盘继续监测，持续异常和恢复时会提醒。右键菜单可设置登录启动、关闭通知或退出管家。
+V3.3 可常驻 Windows 通知区域。双击托盘图标打开中文面板，查看校园网认证、双站点连通性、网关质量、流量、PopCat 代理和 Windows 网络共享状态。关闭面板后托盘继续监测，持续异常和恢复时会提醒。
+
+按 **T** 查看最近 30 天的统计，按 **H** 查看事件时间线。在这两页按 **X** 可导出本机记录。按 **E** 查看本机登记的开发设备和地址冲突，按 **S** 查看监测和恢复设置。
 
 ```powershell
 .\windows\Build-NetworkPanel.ps1
-.\x64\PanelV3\NetworkTray.exe
+.\x64\PanelV33\NetworkTray.exe
 ```
 
-请将 `NetworkTray.exe` 和 `NetworkPanel.exe` 保存在同一目录。只看本机状态可运行 `.\x64\PanelV3\NetworkPanel.exe --local --snapshot`。离线预览可运行 `.\x64\PanelV3\NetworkTray.exe --demo proxy`。这两种方式均不会主动探测网络或触发认证。
+请将 `NetworkTray.exe` 和 `NetworkPanel.exe` 保存在同一目录。只看本机状态可运行 `.\x64\PanelV33\NetworkPanel.exe --local --snapshot`。离线预览可运行 `.\x64\PanelV33\NetworkTray.exe --demo proxy`。这两种方式均不会主动探测网络或触发认证。
 
-日常模式会向网关、DNS 和两个 HTTPS 站点发出探测。仅在确认代理监听端口由 PopCat 持有时才额外通过代理测试。登录启动默认关闭。监测不会自动重连、重启代理或修改共享。详见[面板使用与离线测试](README-Windows.md#windows-智能网络管家)。
+日常模式会向网关、DNS 和两个 HTTPS 站点发出探测。仅在确认代理监听端口由 PopCat 持有时才额外通过代理测试。托盘登录启动、校园网异常恢复和 PopCat 异常恢复默认都关闭，可在托盘右键菜单中分别开启。恢复功能只在核实异常退出并满足相应条件后尝试启动，不会结束正在运行的客户端。启用前请阅读[使用条件和启动器升级说明](README-Windows.md#windows-智能网络管家)。
 
 ## 测试与发布内容
 
-V3 已通过离线探测、告警判定、跨进程状态传递、窗口复用和退出测试。只读快照已从正在运行的客户端读取到校园网认证成功事件。真实断网后的系统提醒和睡眠恢复仍需单独验证。测试范围见 [Windows 验证说明](README-Windows.md#验证)，移植记录见 [WINDOWS-CHANGES.md](WINDOWS-CHANGES.md)，崩溃定位记录见 [诊断文档](docs/SCNUNET-launcher-diagnosis.md)。
+V3.3 离线测试覆盖探测、告警、窗口交接、历史统计、恢复次数限制和设备冲突。测试使用模拟客户端，真实断网后的自动恢复、系统提醒和睡眠唤醒仍需在实际环境中验证。测试范围见 [Windows 验证说明](README-Windows.md#验证)，移植记录见 [WINDOWS-CHANGES.md](WINDOWS-CHANGES.md)，崩溃定位记录见 [诊断文档](docs/SCNUNET-launcher-diagnosis.md)。
 
 公开仓库从当前验证版本的源码快照开始，不包含本机认证配置、运行日志、构建输出或原本地开发历史。本地稳定标签 `scnunet-working-v1` 保留在原仓库，不随公开快照上传。算法回归所需的 `port-validation/before-windows-port.zip` 仅包含 25 个算法源文件及头文件，不含配置；测试不依赖旧的本地标签。
 

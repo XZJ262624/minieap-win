@@ -56,6 +56,27 @@ namespace MiniEapPanel
             catch (Exception) { return false; }
         }
 
+        internal static bool RecoveryEnabled(bool proxy)
+        {
+            try
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(Preferences))
+                    return key != null && Object.Equals(key.GetValue(proxy ? "RecoverProxy33" : "RecoverCampus33"), 1);
+            }
+            catch (Exception) { return false; }
+        }
+
+        internal static bool SetRecovery(bool proxy, bool enable)
+        {
+            try
+            {
+                using (var key = Registry.CurrentUser.CreateSubKey(Preferences))
+                    key.SetValue(proxy ? "RecoverProxy33" : "RecoverCampus33", enable ? 1 : 0, RegistryValueKind.DWord);
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
         internal static bool Notifications()
         {
             try

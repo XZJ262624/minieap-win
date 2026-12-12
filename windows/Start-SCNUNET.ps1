@@ -82,6 +82,21 @@ try {
     else {
         $hexExitCode = [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]$miniEapExitCode), 0).ToString('X8')
         Write-Host "MiniEAP 已退出，返回码：$miniEapExitCode (0x$hexExitCode)" -ForegroundColor Red
+        # A live, opted-in tray signals only after verifying the monitored child's
+        # abnormal exit. Never close a running client, a prompt or a normal exit.
+        if ($autoConnect -and $hexExitCode -in 'C0000005','C0000409','C0000374','C00000FD','00000001') {
+            $handoff = $null
+            try {
+                $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+                $born = [Diagnostics.Process]::GetCurrentProcess().StartTime.ToUniversalTime().ToFileTimeUtc()
+                $handoff = [Threading.EventWaitHandle]::OpenExisting("Local\MiniEAP.Recovery33.$sid.$PID.$born")
+                if ($handoff.WaitOne(4000)) { exit $miniEapExitCode }
+            } catch {
+                # No recovery controller running. Keep the error visible as before.
+            } finally {
+                if ($null -ne $handoff) { $handoff.Dispose() }
+            }
+        }
     }
 
     [void](Read-Host '按 Enter 关闭窗口')

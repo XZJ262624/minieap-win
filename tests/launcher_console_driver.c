@@ -119,6 +119,24 @@ int wmain(int argc, wchar_t** argv) {
         key(input, L'l');
         failure = "return home";
         if (!panel_contains(L"网关抖动")) goto done;
+        key(input, L't');
+        failure = "traffic history";
+        if (!panel_contains(L"每日下载")) goto done;
+        key(input, L'h');
+        failure = "event history";
+        if (!panel_contains(L"事件时间线")) goto done;
+        key(input, L'e');
+        failure = "device view";
+        if (!panel_contains(L"局域网设备")) goto done;
+        key(input, L'j');
+        failure = "device selection";
+        if (!panel_contains(L"demo-a")) goto done;
+        key(input, L'g');
+        failure = "demo measurement guard";
+        if (!panel_contains(L"不发送探测")) goto done;
+        key(input, L's');
+        failure = "settings";
+        if (!panel_contains(L"设置与恢复状态")) goto done;
         key(input, L'c');
         failure = "read-only guard";
         if (!panel_contains(L"只读模式")) goto done;
@@ -164,7 +182,7 @@ done:
     if (pi.hProcess) CloseHandle(pi.hProcess);
     if (job) CloseHandle(job); /* Only descendants created by THIS test. */
     if (result) fprintf(stderr, "FAIL: %s (Windows error %lu)\n", failure, failure_code);
-    else if (panel) printf("PASS: hidden demo console, Chinese, R/D/V/L/C, %ls exit=%lu\n", argv[3], code);
+    else if (panel) printf("PASS: hidden demo console, Chinese, R/D/V/L/T/H/E/J/G/S/C, %ls exit=%lu\n", argv[3], code);
     else printf("PASS: interactive %ls, inherited console, UTF-8, Keep-Alive, Ctrl+C; PowerShell exit=%lu\n", argv[3], code);
     return result;
 }

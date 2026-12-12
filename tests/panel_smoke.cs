@@ -368,6 +368,9 @@ static class PanelTests
         {
             if (args[0] == "--tray-host") return TrayTests.Host();
             if (args[0] == "--tray-tests") { TrayTests.Run(); return 0; }
+            if (args[0] == "--panel33") { Panel33Tests.Run(); return 0; }
+            if (args[0] == "--handoff") { Panel33Tests.Handoff(args[1], args[2]); return 0; }
+            if (args[0] == "--conf-file" && args.Length == 4) return Panel33Tests.Child(args[1]);
             Controls();
             Display();
             WebDiagnostics();

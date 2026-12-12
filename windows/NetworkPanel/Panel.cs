@@ -7,10 +7,10 @@ using System.Text;
 namespace MiniEapPanel
 {
     enum Mode { Live, Local, Demo }
-    enum Action { None, Refresh, Connect, Quit }
-    enum Page { Home, Diagnostics, Proxy, Sharing }
+    enum Action { None, Refresh, Connect, Quit, Proxy, Export, CopyAddress, CopySsh, Measure }
+    enum Page { Home, Diagnostics, Proxy, Sharing, Statistics, History, Devices, Settings }
 
-    sealed class Panel
+    sealed partial class Panel
     {
         readonly Mode mode;
         readonly List<string> events = new List<string>();
@@ -18,6 +18,8 @@ namespace MiniEapPanel
         Result lastWeb, lastDns, lastProxy;
         Page page;
         bool confirm, confirmedPromptVisible, opening;
+        bool proxyConfirm;
+        int cursor;
         long confirmAt, confirmWake;
         string notice;
         long noticeUntil;
@@ -30,6 +32,7 @@ namespace MiniEapPanel
         {
             confirm = confirmedPromptVisible = false;
             notice = null;
+            cursor = 0;
             page = target;
         }
 
@@ -158,7 +161,7 @@ namespace MiniEapPanel
 
         public Action Press(char key)
         {
-            return Press(key, Session.GetTickCount64(), confirm || Char.ToUpperInvariant(key) == 'C' ? Session.WakeTime() : 0);
+            return Press(key, Session.GetTickCount64(), confirm || "CP".Contains(Char.ToUpperInvariant(key).ToString()) ? Session.WakeTime() : 0);
         }
 
         internal Action Press(char key, long now, long wake)
@@ -174,25 +177,37 @@ namespace MiniEapPanel
                     wake >= 0 && wake == confirmWake)
                 {
                     opening = true;
-                    return Action.Connect;
+                    return proxyConfirm ? Action.Proxy : Action.Connect;
                 }
                 Notify("已取消打开连接窗口");
             }
-            else if (key == 'D') page = page == Page.Diagnostics ? Page.Home : Page.Diagnostics;
-            else if (key == 'V') page = page == Page.Proxy ? Page.Home : Page.Proxy;
-            else if (key == 'L') page = page == Page.Sharing ? Page.Home : Page.Sharing;
-            else if (key == 27) page = Page.Home;
+            else if (PageKey(key) != Page.Home) SelectPage(page == PageKey(key) ? Page.Home : PageKey(key));
+            else if (key == 27) SelectPage(Page.Home);
             else if (key == 'R') return Action.Refresh;
-            else if (key == 'C')
+            else if (key == 'C' || (key == 'P' && page == Page.Proxy))
             {
                 if (mode != Mode.Live) Notify("只读模式，未调用连接任务");
                 else if (!opening)
                 {
+                    proxyConfirm = key == 'P';
                     confirmAt = now;
                     confirmWake = wake;
                     confirm = true;
                     confirmedPromptVisible = false;
                 }
+            }
+            else if (key == 'J' || key == 'K') Move(key == 'J' ? 1 : -1);
+            else if ((page == Page.History || page == Page.Statistics) && key == 'X')
+            {
+                if (current != null && mode == Mode.Live) return Action.Export;
+                Notify("只读或模拟模式不导出文件");
+            }
+            else if (page == Page.Devices && Selected != null)
+            {
+                if (key == 'I') return Action.CopyAddress;
+                if (key == 'B') return Action.CopySsh;
+                if (key == 'G' && mode == Mode.Live) return Action.Measure;
+                if (key == 'G') Notify("只读或模拟模式不发送探测");
             }
             return Action.None;
         }
@@ -207,9 +222,10 @@ namespace MiniEapPanel
         string Hint(Sample s)
         {
             Warning = true;
+            if (confirm && proxyConfirm) return "可能启动 PopCat，按 Y 确认，其他键取消";
             if (confirm) return (s.Entry == Connection.Automatic ? "已开启自动认证" : "可能直接认证") +
                 "！按 Y 打开连接窗口，其他键取消";
-            if (opening) return "正在请求连接窗口...";
+            if (opening) return proxyConfirm ? "正在请求 PopCat..." : "正在请求连接窗口...";
             if (notice != null && Session.GetTickCount64() < noticeUntil) return notice;
             if (s.Authentication == Auth.Unavailable) return "状态读取失败，按 R 重试";
             if (s.Link == false) return "有线链路已断开，请检查网线和网口";
@@ -332,6 +348,7 @@ namespace MiniEapPanel
             if (page == Page.Proxy)
             {
                 rows.Add(Line("代理诊断", width));
+                if (mode == Mode.Live) rows.Add("按 P 再按 Y 显示 PopCat 或请求启动");
                 rows.Add("PopCat    " + (!s.Proxy.Running.HasValue ? "未知" : s.Proxy.Running.Value ? "当前会话运行中" : "未运行"));
                 rows.Add("本机代理  " + (s.Proxy.State == ProxyState.Owned ? "监听进程为 PopCat" : ProxyText(s)));
                 rows.Add("目标      " + Probe.Site + "  HTTPS HEAD");
@@ -393,13 +410,13 @@ namespace MiniEapPanel
             var s = current ?? new Sample { Authentication = Auth.Unavailable };
             string clock = current == null ? "--:--:--" : s.Time.ToString("HH:mm:ss");
             string tag = mode == Mode.Demo ? "  模拟" : mode == Mode.Local ? "  只读" : "";
-            string title = width >= 44 ? "Windows 智能网络管家 v3" : "网络管家";
+            string title = width >= 44 ? "Windows 智能网络管家 v3.3" : "网络管家";
             if (attached && width >= 54) title += " [托盘]";
             string updated = width >= 54 ? "更新 " + clock : clock;
             rows.Add(Fit(title + tag, width - updated.Length - (width >= 54 ? 2 : 0), true) + updated);
             string hint = Hint(s);
             if (current == null && !confirm && !opening && notice == null) hint = "正在读取本机状态...";
-            if (confirm && width < 48) hint = "可能直接认证！Y 确认";
+            if (confirm && width < 48) hint = proxyConfirm ? "启动 PopCat？Y 确认" : "可能直接认证！Y 确认";
             rows.Add(hint);
             string footer = "[R] 刷新  [D] 诊断" + (mode == Mode.Live ? "  [C] 校园网" : "") + "  [V] 代理  [L] 共享  [Q] 退出";
             if (attached && width >= 72) footer = footer.Replace("[Q] 退出", "[Q] 收起到托盘");
@@ -427,9 +444,17 @@ namespace MiniEapPanel
                 int fieldsToShow = home ? 8 : (two && height >= 18 ? 6 : 2);
                 for (int i = 0; i < fieldsToShow; i += two ? 2 : 1)
                     rows.Add(two ? Pair(fields[i], fields[i+1], width) : fields[i]);
-                if (!home) Section(rows, s, width);
+                if (page >= Page.Statistics) Extra(rows, s, width, height);
+                else if (!home) Section(rows, s, width);
                 else
                 {
+                    if (two && height >= 23)
+                    {
+                        string recovery = s.CampusRecovery && s.ProxyRecovery ? "校园网及代理" :
+                            s.CampusRecovery ? "仅校园网" : s.ProxyRecovery ? "仅代理" :
+                            s.RecoveryText.StartsWith("已暂停") ? "已暂停" : "关闭";
+                        rows.Add(Pair("自动恢复  " + recovery, "登记设备  " + s.Devices.Items.Length + " 台  按 E 查看", width));
+                    }
                     if (height - rows.Count >= 6) rows.Add(Line("网络质量", width));
                     string jitter = s.Jitter < 0 ? "--" : s.Jitter.ToString("0.0", CultureInfo.InvariantCulture) + " ms";
                     string loss = s.Echoes == 0 ? "--" : (100.0 * s.LostEchoes / s.Echoes).ToString("0.#", CultureInfo.InvariantCulture) + "%  (" + s.Echoes + " 次)";
@@ -454,8 +479,9 @@ namespace MiniEapPanel
                     for (int i = 0; i < slots; ++i)
                         rows.Add(i >= visible ? "" : events[events.Count - visible + i]);
                 }
-                if (rows.Count >= height) rows.RemoveRange(height - 1, rows.Count - height + 1);
-                if (rows.Count + 1 < height) rows.Add(home ? "" : "Esc 返回首页");
+                int reserve = height >= 12 ? 2 : 1;
+                if (rows.Count > height - reserve) rows.RemoveRange(height - reserve, rows.Count - height + reserve);
+                if (reserve == 2) rows.Add(Shortcuts(width));
                 rows.Add(footer);
             }
             for (int i = 0; i < rows.Count; ++i) rows[i] = Fit(rows[i], width);

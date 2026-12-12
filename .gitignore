@@ -49,3 +49,12 @@ credentials.*
 .env
 .env.*
 !.env.example
+
+# Machine-local network panel data and login preferences
+ethernet3_device_inventory*.txt
+SCNUNET.autoconnect
+traffic-v2.txt
+history-v33.json
+history-v33.json.lock
+history-v33.json.*.tmp
+/windows/NetworkPanel/Exports/

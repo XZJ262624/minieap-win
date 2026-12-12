@@ -11,6 +11,7 @@ namespace MiniEapPanel
         readonly string scenario;
         readonly Monitor monitor;
         readonly DailyUsage usage;
+        internal readonly Journal JournalStore;
         Task<Sample> read;
         string entry;
         long next;
@@ -21,6 +22,8 @@ namespace MiniEapPanel
             this.mode = mode;
             this.scenario = scenario;
             monitor = new Monitor(mode == Mode.Local);
+            if (mode != Mode.Demo)
+                JournalStore = new Journal(save ? Journal.Folder : null, mode == Mode.Live && save);
             if (mode == Mode.Live && save)
                 usage = new DailyUsage(Path.Combine(Environment.GetFolderPath(
                     Environment.SpecialFolder.LocalApplicationData), "MiniEAP", "NetworkPanel"));
@@ -61,6 +64,7 @@ namespace MiniEapPanel
                 if (mode != Mode.Demo) result = Current(result, Session.WakeTime());
                 if (result.Now == 0 && result.Authentication == Auth.Stale) refresh = true;
                 if (usage != null) usage.Apply(result);
+                if (JournalStore != null) JournalStore.Observe(result, mode == Mode.Local);
             }
             if (read == null && (refresh || now >= next))
             {
@@ -72,6 +76,10 @@ namespace MiniEapPanel
             return result;
         }
 
-        public void Dispose() { if (usage != null) usage.Dispose(); }
+        public void Dispose()
+        {
+            if (usage != null) usage.Dispose();
+            if (JournalStore != null) JournalStore.Dispose();
+        }
     }
 }

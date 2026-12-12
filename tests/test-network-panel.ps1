@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$OutputDirectory, [switch]$ReusePacketFixture)
+param([string]$OutputDirectory, [switch]$ReusePacketFixture, [switch]$IncludeHandoff)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root '.local-validation\panel-test' }
@@ -18,6 +18,14 @@ $test = Join-Path $dir 'panel-tests.exe'
 if ($LASTEXITCODE) { throw 'Panel integration failed.' }
 & $test --tray-tests
 if ($LASTEXITCODE) { throw 'Tray integration failed.' }
+& $test --panel33
+if ($LASTEXITCODE) { throw 'Panel V3.3 regression failed.' }
+if ($IncludeHandoff) {
+    foreach ($shell in @("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe", (Get-Command pwsh.exe).Source)) {
+        & $test --handoff $shell (Join-Path $root 'windows\Start-SCNUNET.ps1')
+        if ($LASTEXITCODE) { throw 'Offline launcher handoff failed.' }
+    }
+}
 
 $panel = Join-Path $dir 'NetworkPanel.exe'
 foreach ($case in 'ok','offline','auth','failed','unknown','dns','web','403','ping','wake','proxy','shared','loss') {

@@ -81,7 +81,7 @@ namespace MiniEapPanel
             request.AllowAutoRedirect = false;
             request.Method = "HEAD";
             // An anonymous HEAD can be rejected even when the site is reachable.
-            request.UserAgent = "MiniEAP-NetworkPanel/3.0";
+            request.UserAgent = "MiniEAP-NetworkPanel/3.3";
             request.Timeout = request.ReadWriteTimeout = 4000;
             request.KeepAlive = false;
             return request;
@@ -146,6 +146,17 @@ namespace MiniEapPanel
         public Probe ViaProxy = new Probe(Result.Disabled);
         public bool SameRound;
         public long PrimaryRound, SecondaryRound, Generation;
+        public long GatewayRound;
+        public Archive Log = new Archive();
+        public DeviceList Devices = new DeviceList();
+        internal string DeviceNotice;
+        internal int ClientPid;
+        internal Guid ClientAdapter;
+        internal long ClientCreated;
+        internal string RecoveryNotice;
+        public bool CampusRecovery, ProxyRecovery, Notifications = false;
+        public string RecoveryText = "关闭";
+        public string Storage = "仅本次";
         public ProxyInfo Proxy = new ProxyInfo();
         public Sharing Share = new Sharing();
         public long Now, LinkBps, TodayIn, TodayOut, TotalIn, TotalOut;
@@ -185,6 +196,7 @@ namespace MiniEapPanel
                 return;
             }
             s.Gateway = target == null ? new Probe(Result.Missing) : gateway.Poll(() => ping(target), s.Now, refresh, 3000);
+            if (s.Gateway.State == Result.Ok || s.Gateway.State == Result.Timeout) s.GatewayRound = gateway.ResultStart;
             quality.Observe(s);
             s.Dns = dns.Poll(resolve, s.Now, refresh);
             int endpoint = s.Proxy.State == ProxyState.Owned ? s.Proxy.Port : 0;
@@ -214,6 +226,7 @@ namespace MiniEapPanel
     {
         Checks checks = new Checks();
         readonly TrafficMeter traffic = new TrafficMeter();
+        readonly DeviceBook devices = new DeviceBook();
         readonly Sharing.Cache sharing = new Sharing.Cache();
         long disconnect, generation;
         string path;
@@ -265,6 +278,10 @@ namespace MiniEapPanel
                 }
             }
             s.Authentication = Observe(auth, now, s.Wake, s.Link);
+            s.ClientPid = auth.Pid;
+            s.ClientCreated = auth.Created;
+            s.ClientAdapter = auth.Adapter;
+            s.Devices = devices.Read(nic == null ? null : nic.Id, now, s.Wake, refresh || snapshot);
             s.AuthStamp = auth.Stamp;
             string key = (nic == null ? "" : nic.Id) + "/" + s.GatewayAddress + "/" + s.Authentication;
             if (path != key || previousLink != s.Link || previousWake != s.Wake || previousPid != auth.Pid)

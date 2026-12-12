@@ -51,15 +51,21 @@ namespace MiniEapPanel
                 default: return null;
             }
             if (s.Primary == null) s.Primary = s.Web;
+            s.Log = Archive.Demo(s.Time);
+            s.Log.Days[29].Rx = s.TodayIn;
+            s.Log.Days[29].Tx = s.TodayOut;
+            s.Devices = DeviceList.Demo();
+            s.Storage = "模拟数据";
             return s;
         }
 
         static int Usage()
         {
-            Console.Error.WriteLine("NetworkPanel.exe [--local | --demo [ok|offline|auth|failed|unknown|dns|web|403|ping|wake|proxy|shared|loss]] [--snapshot] [--details|--proxy|--sharing] [--no-save]");
+            Console.Error.WriteLine("NetworkPanel.exe [--local | --demo [ok|offline|auth|failed|unknown|dns|web|403|ping|wake|proxy|shared|loss]] [--snapshot] [--details|--proxy|--sharing|--stats|--history|--devices|--settings] [--no-save]");
             return 2;
         }
 
+        [STAThread]
         static int Main(string[] args)
         {
             Mode mode = Mode.Live;
@@ -93,6 +99,10 @@ namespace MiniEapPanel
                 else if (args[i] == "--details" && page == '\0') page = 'D';
                 else if (args[i] == "--proxy" && page == '\0') page = 'V';
                 else if (args[i] == "--sharing" && page == '\0') page = 'L';
+                else if (args[i] == "--stats" && page == '\0') page = 'T';
+                else if (args[i] == "--history" && page == '\0') page = 'H';
+                else if (args[i] == "--devices" && page == '\0') page = 'E';
+                else if (args[i] == "--settings" && page == '\0') page = 'S';
                 else return Usage();
             }
             if (snapshot && mode == Mode.Live) mode = Mode.Local;
@@ -102,7 +112,11 @@ namespace MiniEapPanel
                 var monitor = new Monitor(mode == Mode.Local);
                 if (page != '\0') panel.Press(page);
                 var sample = mode == Mode.Demo ? Example(scenario) : monitor.Collect(false, true);
-                if (mode != Mode.Demo) sample.Entry = Connection.TaskAction(false);
+                if (mode != Mode.Demo)
+                {
+                    sample.Entry = Connection.TaskAction(false);
+                    using (var archive = new Journal(save ? Journal.Folder : null, false)) archive.Observe(sample, true);
+                }
                 panel.Update(sample);
                 string text = String.Join(Environment.NewLine, panel.Render(72, 24)) + Environment.NewLine;
                 if (!Console.IsOutputRedirected) Screen.Print(text);
@@ -117,8 +131,7 @@ namespace MiniEapPanel
             {
                 if (instance != null && !instance.First)
                 {
-                    instance.Request(page == 'D' ? Page.Diagnostics : page == 'V' ? Page.Proxy :
-                        page == 'L' ? Page.Sharing : Page.Home);
+                    instance.Request(Panel.PageKey(page));
                     return 0;
                 }
                 if (Console.IsInputRedirected || Console.IsOutputRedirected) return Usage();
@@ -135,6 +148,7 @@ namespace MiniEapPanel
             using (var screen = new Screen())
             {
                 Task<string> open = null;
+                Task<string> measurement = null;
                 int selection = 0;
                 bool ready = viewer == null;
                 bool refresh = false, dirty = true;
@@ -157,6 +171,34 @@ namespace MiniEapPanel
                         if (action == Action.Refresh) refresh = true;
                         if (action == Action.Connect && mode == Mode.Live)
                             open = Task.Run(() => Connection.TaskAction(true));
+                        if (action == Action.Proxy && mode == Mode.Live)
+                            open = Task.Run(() => PopCatAction.Open(null));
+                        if (action == Action.Export && mode == Mode.Live)
+                        {
+                            try
+                            {
+                                string folder = Report.Export(panel.Current, Journal.Folder);
+                                panel.Feedback("导出完成  Exports\\" + Path.GetFileName(folder) + "  按 S 查路径");
+                            }
+                            catch (Exception) { panel.Feedback("导出未完成，请检查本机目录权限"); }
+                        }
+                        if (action == Action.CopyAddress || action == Action.CopySsh)
+                        {
+                            string copy = panel.Selected.Copy(action == Action.CopySsh);
+                            if (copy == null || mode == Mode.Demo) panel.Feedback("当前目标不支持复制");
+                            else try
+                            {
+                                System.Windows.Forms.Clipboard.SetText(copy);
+                                panel.Feedback("已复制  " + copy);
+                            }
+                            catch (Exception) { panel.Feedback("剪贴板暂不可用"); }
+                        }
+                        if (action == Action.Measure && mode == Mode.Live && measurement == null)
+                        {
+                            Device target = panel.Selected;
+                            measurement = Task.Run(() => DeviceBook.Measure(target));
+                            panel.Feedback("正在测量所选设备...");
+                        }
                         dirty = true;
                     }
                     if (open != null && open.IsCompleted)
@@ -164,6 +206,12 @@ namespace MiniEapPanel
                         panel.Opened(open.Result);
                         open = null;
                         dirty = refresh = true;
+                    }
+                    if (measurement != null && measurement.IsCompleted)
+                    {
+                        panel.Feedback(measurement.Result);
+                        measurement = null;
+                        dirty = true;
                     }
                     if (refresh)
                     {

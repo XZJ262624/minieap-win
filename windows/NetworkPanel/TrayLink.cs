@@ -24,7 +24,7 @@ namespace MiniEapPanel
     // The only cross-launch requests are page selections. No arbitrary keystrokes.
     sealed class PanelInstance : IDisposable
     {
-        readonly EventWaitHandle[] pages = new EventWaitHandle[4];
+        readonly EventWaitHandle[] pages = new EventWaitHandle[Enum.GetValues(typeof(Page)).Length];
         readonly EventWaitHandle standalone;
         internal readonly bool First;
         internal bool ConsoleRunning { get { return standalone.WaitOne(0); } }
@@ -60,8 +60,8 @@ namespace MiniEapPanel
     // A random map is scoped to this logon session, with access for this user.
     sealed class TrayLink : IDisposable
     {
-        const int Capacity = 65536;
-        readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = Capacity, RecursionLimit = 12 };
+        const int Capacity = 262144;
+        readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = Capacity * 2, RecursionLimit = 16 };
         MemoryMappedFile map;
         MemoryMappedViewAccessor view;
         Mutex gate;
